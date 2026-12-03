@@ -665,7 +665,8 @@ VIEWS.materials = () => {
       }
       if (m.type === 'pdf') {
         const read = prog('material', 'pdf:' + m.id) === 'прочитано';
-        return row('📕', m.title, '', 'pdf', m.id, read ? '<span class="chip ok">✓</span>' : '');
+        const twin = (B.pdfs || []).some(x => x.id !== m.id && x.title === m.title); // версии одного документа для разных объектов
+        return row('📕', m.title, twin ? esc((m.places || []).join(', ') || 'Все объекты') : '', 'pdf', m.id, read ? '<span class="chip ok">✓</span>' : '');
       }
       const read = prog('material', m.id) === 'прочитано';
       return row('📄', m.title, esc(m.summary), 'material', m.id, read ? '<span class="chip ok">✓</span>' : '');
