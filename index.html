@@ -203,6 +203,40 @@ select.search { appearance: none; -webkit-appearance: none; color: var(--ink); }
 @keyframes up { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
 .modal h3 { font: 600 24px var(--serif); margin: 0 0 6px; }
 .sync { position: fixed; top: 8px; right: 8px; font-size: 11px; color: var(--muted); background: var(--surface-2); border-radius: 99px; padding: 3px 9px; z-index: 30; }
+.tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:0 0 20px}
+.tools button,.crewLine{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.tools button{padding:14px 12px;text-align:left;font-size:14px;line-height:1.25;font-weight:650;background:var(--surface-2);border-radius:15px}
+.tools button span,.crewLine button,.wrong,.summaryBox b{color:var(--accent)}
+.tools button:first-child{color:#852033;background:#faeee6}
+.tools button:nth-child(3){grid-column:1/-1}
+.extra{overflow-wrap:anywhere}
+.extra p{margin:8px 0 14px}
+.extra label{font-weight:600}
+.extra label .search{display:block;font:400 16px/1.45 var(--sans);margin-top:7px;resize:vertical}
+.extra input[type=checkbox]{width:19px;height:19px;vertical-align:middle;accent-color:var(--accent)}
+.extra small,#noteHint{display:block;font-size:13px;font-weight:400;color:var(--muted)}
+#countNote{text-align:right}
+.staffID{background:radial-gradient(ellipse at 115% 0,#eecaba,transparent 58%),#fbf2e7;border:1px solid #ecddcd;padding:24px;color:#77172a;border-radius:26px;box-shadow:0 12px 30px #4f191316}
+.staffID header,.staffID footer,.perks{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.staffID .logo{width:93px;height:auto;color:#97132b}
+.staffID small{letter-spacing:2px;color:inherit;font-weight:700;font-size:11px}
+.staffID h2{font:600 44px/1.1 var(--serif);margin:38px 0 4px}
+.perks{border-block:1px solid #8e2a3530;padding:16px 0;margin:25px 0 16px;font-size:14px}
+.perks b{font:600 32px var(--serif);display:block}
+.staffID footer{border-top:1px dashed #8e2a3550;margin-top:24px;padding-top:16px;font-size:13px;font-variant-numeric:tabular-nums}
+.staffID strong{color:#226444}
+.crewLine{margin:12px 0}
+.crewLine button{padding:10px 0;font-weight:600}
+.crewLine select{min-width:0;margin:0}
+.crewStats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.crewStats div,.attempt{background:var(--surface-2);padding:12px;border-radius:14px;font-size:13px}
+.crewStats b{font-size:23px;display:block}
+.extra h2:not(.staffID h2),.extra h3{margin:20px 0 10px}
+.summaryBox button{margin:6px 0}
+.extra details{border-top:1px solid var(--line);margin-top:8px}
+.extra summary{cursor:pointer;padding:12px 0;font-weight:600}
+.extra details details{margin-left:12px}
+.attempt{margin:6px 0}
 </style>
 </head>
 <body>
@@ -356,6 +390,7 @@ function setTab(t) {
   render(true);
 }
 function render(top) {
+  extraCleanup(); extraCleanup=()=>{};
   const cur = stack[stack.length - 1];
   const fn = VIEWS[cur.view] || VIEWS.home;
   $app.innerHTML = '<div class="view' + (top ? ' anim' : '') + '">' + fn(cur.arg) + '</div>';
@@ -389,6 +424,173 @@ const photo = (x, cls) => '<div class="' + (cls || 'ph') + '">' + (x.photo ? '<i
 // ---------- экраны ----------
 const VIEWS = {}, AFTER = {}, ACT = {};
 ACT.back = back;
+// Дополнительные экраны доступны после обновления Apps Script.
+function teamLinks(){
+  if(!B.staffTools) return '';
+  return `<div class="tools">
+    <button data-go="staffPass">Карта сотрудника <span>↗</span></button>
+    <button data-go="note">Обратная связь <span>↗</span></button>
+    ${B.staffTools.team?'<button data-go="crew">Моя команда <span>→</span></button>':''}
+  </div>`;
+}
+VIEWS.note=()=>head('Обратная связь')+`<form id="noteForm" class="list extra">
+  <label>Категория<select class="search" required name="category"><option value="">Выберите категорию</option>
+  <option>Предложение</option><option>Проблема</option><option>Благодарность</option><option>Другое</option></select></label>
+  <label>Сообщение<textarea class="search" required name="message" rows="7" maxlength="1500" placeholder="Напишите, что хотите передать администраторам"></textarea></label>
+  <small id="countNote">0 / 1500</small>
+  <label><input type="checkbox" name="signed"> Подписать обращение</label>
+  <p id="noteHint"></p><button class="btn">Отправить</button><div role="status"></div></form>`;
+AFTER.note=()=>{
+  const form=document.getElementById('noteForm'), {category,message,signed}=form.elements;
+  const hint=form.querySelector('#noteHint'), button=form.querySelector('button'), status=form.querySelector('[role=status]');
+  let key;
+  function refresh(){
+    key=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+    form.querySelector('#countNote').textContent=message.value.length+' / 1500';
+    hint.textContent=signed.checked?'В таблицу и чат администраторов попадут сообщение и подпись — '+[B.me.name,B.me.role,B.me.object].join(' · '):
+      'Анонимно. В таблицу и чат администраторов попадут категория, текст и время. Не указывайте в сообщении данные, по которым вас можно узнать.';
+  }
+  refresh();form.oninput=refresh;
+  form.onsubmit=async ev=>{
+    ev.preventDefault();
+    if(button.disabled)return;
+    if(!message.value.trim()){status.textContent='Введите сообщение';return;}
+    const input={category:category.value,text:message.value.trim(),signed:signed.checked,key};
+    const disable=v=>Array.from(form.elements).forEach(el=>el.disabled=v);
+    disable(true);status.textContent='Отправляем…';
+    try{
+      await api('feedback',input);
+      form.innerHTML='<h2>Спасибо за обратную связь!</h2><p>Обращение принято.</p><button type="button" class="btn" data-act="noteDone">На главную</button>';
+    }catch(e){disable(false);status.textContent=e.message+'. Повторите отправку.';}
+  };
+};
+ACT.noteDone=()=>setTab('home');
+function extraPage(title){return head(title)+'<div class="extra" id="extraPage" role="region">Загружаем…</div>';}
+VIEWS.staffPass=()=>extraPage('Карта сотрудника');
+VIEWS.crew=()=>extraPage('Моя команда');
+function extraError(el,err){
+  el.innerHTML='<p>'+esc(err.message==='NO_ACCESS'?'Нет доступа':err.message)+'</p><button class="btn" data-act="extraRefresh">Повторить</button>';
+}
+ACT.extraRefresh=()=>render(false);
+let extraCleanup=()=>{};
+AFTER.staffPass=async()=>{
+  const el=document.getElementById('extraPage');
+  let alive=true, timer,seq=0;
+  async function check(){
+    clearInterval(timer);
+    const n=++seq;
+    el.textContent='Проверяем статус…';
+    if(document.hidden)return;
+    try{
+      const p=await api('staffPass');
+      if(!alive||seq!==n)return;
+      const start=performance.now();
+      el.innerHTML=`<article class="staffID"><header>${logo()}<small>СОТРУДНИК</small></header>
+        <h2>${esc(p.first)}</h2><div>${esc(p.role)} · ${esc(p.object)}</div>
+        <div class="perks"><span><b>20%</b> еда</span><span><b>50%</b> напитки</span></div>
+        <p>Покажи карточку, чтобы получить скидку в проектах «Лицей»: 20% еда и 50% напитки!</p>
+        <footer><strong>● Действительна</strong><time></time></footer></article>`;
+      const clock=el.querySelector('time');
+      const fmt=new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+      function tick(){
+        const elapsed=performance.now()-start;
+        if(elapsed>=60000){check();return;}
+        clock.textContent=fmt.format(p.now+elapsed)+' МСК';
+      }
+      tick();timer=setInterval(tick,1000);
+    }catch(e){if(alive&&seq===n)extraError(el,e);}
+  }
+  document.addEventListener('visibilitychange',check);
+  extraCleanup=()=>{alive=false;clearInterval(timer);document.removeEventListener('visibilitychange',check);};
+  check();
+};
+function crewSummary(list){
+  let active=0,all=0,idle=0,need=0,done=0,score=0,results=0,without=0;
+  const errors=new Map();
+  list.forEach(p=>{
+    if(!p.active)return;
+    active++;
+    const required=p.tests.filter(t=>t.assigned);
+    if(!required.length)without++;
+    else if(required.every(t=>t.history.some(a=>a.pass)))all++;
+    else if(!required.some(t=>t.history.length))idle++;
+    need+=required.length;
+    done+=required.filter(t=>t.history.some(a=>a.pass)).length;
+    p.tests.forEach(t=>{
+      if(!t.history.length)return;
+      score+=Math.max(...t.history.map(a=>a.pct));results++;
+      t.history.forEach(a=>a.errors.forEach(([q])=>{
+        const k=t.title+' · '+q;errors.set(k,(errors.get(k)||0)+1);
+      }));
+    });
+  });
+  const pct=(x,y)=>y?Math.round(x*100/y)+'%':'—';
+  return {active,all,idle,need,done,without,rate:pct(done,need),avg:pct(score,results*100),errors:[...errors].sort((a,b)=>b[1]-a[1])};
+}
+function memberView(p){
+  const assigned=p.tests.filter(t=>t.assigned);
+  const completed=assigned.filter(t=>t.history.some(a=>a.pass)).length;
+  const progress=assigned.length?'Назначения — '+completed+' из '+assigned.length+' ('+Math.round(100*completed/assigned.length)+'%)':'Нет действующих назначений';
+  const n=p.tests.filter(t=>t.history.some(a=>a.pass)).length;
+  return `<details class="crewMember"><summary>${esc(p.name||'Без имени')}<small>${esc(p.role)} · ${esc(p.status)} · Сдано ${n} из ${p.tests.length}<br>${progress}</small></summary>
+    ${p.tests.map(t=>{
+      const passed=t.history.some(a=>a.pass);
+      const result=t.history.length?(passed?'Сдан':'Не сдан')+' · '+Math.max(...t.history.map(a=>a.pct))+'%':'Не начат';
+      return `<details><summary>${esc(t.title)}<small>${t.assigned?'Назначен':t.archive?'Архив':'Доступен'} · ${result} · Попыток ${t.history.length}</small></summary>
+        ${t.history.slice().reverse().map(a=>`<div class="attempt"><b>${esc(a.date)} · ${a.pct}% · ${a.pass?'Сдан':'Не сдан'}</b>
+          ${a.errors.map(([q,v,c])=>`<p>${esc(q)}<br><span class="wrong">Ответ — ${esc(v||'Пропуск')}</span><br>Верно — ${esc(c)}</p>`).join('')||'<p>Ошибок в журнале нет</p>'}</div>`).join('')||'<p>Пока нет попыток</p>'}</details>`;
+    }).join('')||'<p>Нет доступных тестов и попыток</p>'}</details>`;
+}
+AFTER.crew=async()=>{
+  const el=document.getElementById('extraPage');
+  try{
+    const protect=()=>{
+      if(document.hidden){el.replaceChildren();el.onclick=null;}
+      else if(el.isConnected)render(false);
+    };
+    document.addEventListener('visibilitychange',protect);
+    extraCleanup=()=>document.removeEventListener('visibilitychange',protect);
+    const {admin,places,staff}=await api('teamReport');
+    if(document.hidden)return;
+    if(!el.isConnected)return;
+    const unique=a=>[...new Set(a.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru'));
+    const objects=unique(places.concat(staff.map(p=>p.object)));
+    const options=a=>a.map(v=>'<option>'+esc(v)+'</option>').join('');
+    el.innerHTML=`<div class="crewLine">${admin?'<select class="search" aria-label="Объект"><option value="">Все объекты</option>'+options(objects)+'</select>':'<b>'+esc(places[0])+'</b>'}
+      <button data-act="extraRefresh">Обновить</button></div><div class="summaryBox"></div>
+      <h2>Сотрудники</h2><input class="search" type="search" placeholder="Поиск по имени или фамилии">
+      <div class="crewLine"><select id="rolesList" class="search" aria-label="Должность"></select>
+      <select id="statusList" class="search" aria-label="Статус"></select></div><div class="members"></div>`;
+    const place=el.querySelector('.crewLine select'), role=el.querySelector('#rolesList'), status=el.querySelector('#statusList'), search=el.querySelector('input');
+    const chosen=()=>place&&place.value?[place.value]:objects;
+    function people(){
+      const match=p=>(!role.value||role.value===p.role)&&(!status.value||status.value===p.status)&&p.name.toLowerCase().includes(search.value.trim().toLowerCase());
+      el.querySelector('.members').innerHTML=chosen().map(o=>{
+        const rows=staff.filter(p=>p.object===o&&match(p)).sort((a,b)=>a.name.localeCompare(b.name,'ru'));
+        return rows.length?'<h3>'+esc(o)+' · '+rows.length+'</h3>'+rows.map(memberView).join(''):'';
+      }).join('')||'<p>Сотрудников не найдено</p>';
+    }
+    function draw(){
+      const list=staff.filter(p=>chosen().includes(p.object)), s=crewSummary(list);
+      role.innerHTML='<option value="">Все должности</option>'+options(unique(list.map(p=>p.role)));
+      status.innerHTML='<option value="">Все статусы</option>'+options(unique(list.map(p=>p.status)));
+      search.value='';
+      el.querySelector('.summaryBox').innerHTML=`<div class="crewStats">${[[list.length,'В списке'],[s.active,'Активны'],[list.filter(p=>p.status==='Заявка').length,'Заявки'],[s.rate,'Сдано назначений · '+s.done+' из '+s.need],[s.all,'Сдали всё назначенное'],[s.idle,'Не начали назначенные'],[s.avg,'Средний балл'],[s.without,'Без назначений']].map(([n,l])=>'<div><b>'+n+'</b>'+l+'</div>').join('')}</div>
+        <small>По активным сотрудникам. Прохождение учитывает действующие назначения тестов. Средний балл — по лучшим результатам каждого сотрудника в каждом начатом тесте.</small>
+        ${admin&&!place.value?'<h2>По объектам</h2>'+objects.map((o,i)=>{
+          const x=crewSummary(staff.filter(p=>p.object===o));
+          return `<button class="row" data-place="${i}"><span class="tx">${esc(o)}<small>Активны ${x.active} · Средний балл ${x.avg}</small></span><b>${x.rate} ›</b></button>`;
+        }).join(''):''}
+        <details><summary>Частые ошибки · ${s.errors.length}</summary><small>Количество неверных ответов за все попытки</small>
+        ${s.errors.map(([q,n])=>'<p><b>×'+n+'</b> '+esc(q)+'</p>').join('')||'<p>Ошибок пока нет</p>'}</details>`;
+      people();
+    }
+    el.onclick=e=>{const b=e.target.closest('[data-place]');if(b){place.value=objects[+b.dataset.place];draw();window.scrollTo(0,0);}};
+    if(place)place.onchange=draw;
+    role.onchange=status.onchange=search.oninput=people;draw();
+  }catch(e){extraError(el,e);}
+};
+
 
 VIEWS.home = () => {
   const r = B.rank, st = B.stars;
@@ -400,6 +602,7 @@ VIEWS.home = () => {
     '<div class="stats"><div class="stat"><b>' + st.balance + ' ⭐</b><span>можно потратить</span></div>' +
     '<div class="stat"><b>' + esc(r.name) + '</b><span>' + (r.next ? 'ещё ' + (r.next.from - st.earned) + ' ⭐ до «' + esc(r.next.name) + '»' : 'высший ранг') + '</span><div class="bar"><i style="width:' + nextPct + '%"></i></div></div></div></div>';
 
+  h += teamLinks();
   const asg = B.assignments.map(a => {
     if (a.kind === 'test') {
       const t = B.tests.find(x => x.id === a.id);
@@ -986,7 +1189,7 @@ function openFromLink() {
   const contentP = loadContent().catch(() => null);
   const bootP = api('boot').then(b => { B = b; ls.set(LS.boot, b); return b; });
   try {
-    if (cached) { B = cached; await contentP; bootP.then(() => render(false)).catch(e => { if (/^[A-Z_]+$/.test(e.message)) errorScreen(e.message); }); }
+    if (cached) { B = cached; await contentP; bootP.then(() => { if (!['note','staffPass','crew'].includes(stack[stack.length-1]?.view)) render(false); }).catch(e => { if (/^[A-Z_]+$/.test(e.message)) errorScreen(e.message); }); }
     else { await Promise.all([contentP, bootP]); }
   } catch (e) { return errorScreen(e.message); }
   document.getElementById('tabs').hidden = false;
